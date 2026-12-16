@@ -205,10 +205,23 @@
     #passList button { padding:4px; min-height:29px; }
     #freeCap { left:10px; right:10px; bottom:22px; }
   }
+  #uiVisibility { display:none; position:fixed; z-index:50; top:max(5px, env(safe-area-inset-top));
+    right:max(8px, env(safe-area-inset-right)); min-width:58px; height:44px; align-items:center; justify-content:center;
+    font:600 11px/1 Pretendard Variable,Pretendard,sans-serif; padding:4px; color:#edf7f3;
+    background:none; border:0; cursor:pointer; }
+  #uiVisibility span { padding:6px 5px; background:rgba(9,19,27,.78); border:1px solid rgba(174,218,215,.6); }
+  @media (max-width:550px), (pointer:coarse) and (max-width:1024px) {
+    body:has(#case:not(.hidden), #panel:not(.hidden), #freeCap:not(.hidden)) #uiVisibility { display:flex; }
+    body:has(#case:not(.hidden), #panel:not(.hidden), #freeCap:not(.hidden)) #topbar { padding-right:76px; }
+    #topbar .case { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-left:12px; }
+    #topbar .logo { white-space:nowrap; }
+    body.cloud-only :is(#case,#panel,#topbar,#viewDock,#rail,#targetThumb,#freeCap) { display:none !important; }
+  }
 </style>
 </head>
 <body>
 <canvas id="sky"></canvas>
+<button id="uiVisibility" type="button" aria-label="UI 숨김 또는 보기" aria-pressed="false"><span>UI 숨김</span></button>
 
 <div id="topbar" class="hidden">
   <div class="logo">구름 감정사<small>SKY FORENSICS</small></div>
@@ -343,6 +356,14 @@
   </div>
 </div>
 
-<script type="module" src="game-v16.js"></script>
+<script>
+  const uiVisibility = document.querySelector('#uiVisibility');
+  uiVisibility.addEventListener('click', () => {
+    const hidden = document.body.classList.toggle('cloud-only');
+    uiVisibility.setAttribute('aria-pressed', String(hidden));
+    uiVisibility.firstElementChild.textContent = hidden ? 'UI 보기' : 'UI 숨김';
+  });
+</script>
+<script type="module" src="game-v17.js"></script>
 </body>
 </html>
