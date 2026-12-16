@@ -87,16 +87,20 @@ async function makeRenderer() {
 }
 
 // ---------- 목표 사진 렌더 ----------
+// 검증된 빠른 경로: 작은 분리 캔버스 + 8프레임 동기 렌더 + 즉시 readPixels.
+// (이 환경에서는 렌더 시퀀스가 길어지면 캡처 전에 GL 컨텍스트가 죽는 결함이 있다)
 async function renderTarget() {
   const dbg = {};
   try {
-    renderer = await makeRenderer();
+    const off = document.createElement('canvas');
+    off.width = 960; off.height = 620;
+    const tr = await createCloudRenderer(off);
     const tscene = scene({ ...CASE.target, wind: 0.4 });
     const cam = camFor(CASE.target.cloud);
-    for (let i = 0; i < 32; i++) renderer.draw(tscene, cam, 10);
-    dbg.drawn = 32;
-    const gl = skyCanvas.getContext('webgl2');
-    const W = skyCanvas.width, Hh = skyCanvas.height;
+    for (let i = 0; i < 8; i++) tr.draw(tscene, cam, 10);
+    dbg.drawn = 8;
+    const gl = off.getContext('webgl2');
+    const W = off.width, Hh = off.height;
     const buf = new Uint8Array(W * Hh * 4);
     gl.readPixels(0, 0, W, Hh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     let nz = 0;
@@ -109,17 +113,12 @@ async function renderTarget() {
       const src = (Hh - 1 - y) * W * 4;
       img.data.set(buf.subarray(src, src + W * 4), y * W * 4);
     }
-    // targetPhoto 비율에 맞게 임시 캔버스를 거쳐 그린다
-    const tmp = document.createElement('canvas');
-    tmp.width = W; tmp.height = Hh;
-    tmp.getContext('2d').putImageData(img, 0, 0);
-    pctx.fillStyle = '#000'; pctx.fillRect(0, 0, photo.width, photo.height);
-    pctx.drawImage(tmp, 0, 0, photo.width, photo.height);
+    pctx.putImageData(img, 0, 0);
     targetDataURL = photo.toDataURL('image/png');
     dbg.urlLen = targetDataURL.length;
     $('thumbImg').src = targetDataURL;
     $('cmpTarget').src = targetDataURL;
-    rebuild();
+    tr.dispose();
   } catch (e) {
     dbg.error = String(e && e.message || e);
   }
@@ -227,6 +226,7 @@ $('startBtn').addEventListener('click', async () => {
 $('appraiseBtn').addEventListener('click', async () => {
   show(['panel', 'targetThumb', 'rail', 'topbar']);
   rebuild();
+  if (!renderer) renderer = await makeRenderer();
 });
 
 $('targetThumb').addEventListener('click', () => {
