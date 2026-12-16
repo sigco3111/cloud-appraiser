@@ -1,5 +1,5 @@
 // 구름 감정사 — cloud-lab-ko 엔진 기반 역설계 추리 퍼즐
-import { createCloudRenderer, scene, orbit, clouds } from './engine/index.mjs';
+import { createCloudRenderer, scene, orbit, clouds, direction } from './engine/index.mjs';
 
 const $ = (id) => document.getElementById(id);
 let skyCanvas = $('sky');
@@ -75,6 +75,99 @@ let sky = null;
 let targetDataURL = null;
 let inCompare = false;
 
+// ---------- 카메라 경로 (studio/path.mjs 이식: Catmull-Rom) ----------
+const TAU = Math.PI * 2;
+function unwrapYaws(keys) {
+  for (let i = 1; i < keys.length; i++) {
+    const prev = keys[i - 1].yaw;
+    keys[i].yaw += TAU * Math.round((prev - keys[i].yaw) / TAU);
+  }
+  return keys;
+}
+function pathView(keys, duration, time, loop = true) {
+  const n = keys.length;
+  if (!n) return null;
+  if (n === 1) {
+    const k = keys[0];
+    return { position: [...k.p], yaw: k.yaw, pitch: k.pitch, fov: k.fov };
+  }
+  const span = duration / (loop ? n : n - 1);
+  let t = loop ? ((time % duration) + duration) % duration : Math.min(Math.max(time, 0), duration);
+  const f = t / span;
+  const i = Math.min(Math.floor(f), loop ? n - 1 : n - 2);
+  const u = f - i;
+  const at = (j) => keys[loop ? ((j % n) + n) % n : Math.min(Math.max(j, 0), n - 1)];
+  const [k0, k1, k2, k3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+  const cr = (a, b, c, d) => b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+  return {
+    position: [0, 1, 2].map((axis) => cr(k0.p[axis], k1.p[axis], k2.p[axis], k3.p[axis])),
+    yaw: cr(k0.yaw, k1.yaw, k2.yaw, k3.yaw),
+    pitch: cr(k0.pitch, k1.pitch, k2.pitch, k3.pitch),
+    fov: cr(k0.fov, k1.fov, k2.fov, k3.fov),
+  };
+}
+
+// ---------- 자유 비행 ----------
+let freefly = null; // {pos, yaw, pitch, fov, thrust}
+function startFreefly() {
+  const base = camFor(cur.cloud);
+  freefly = { pos: [...base.position], yaw: base.yaw, pitch: base.pitch, fov: base.fov, thrust: 0 };
+  flight = null;
+  show(['freeCap', 'topbar']);
+}
+function endFreefly() {
+  freefly = null;
+  showResult();
+}
+
+// ---------- 완주 비행 (감정 완료 보상 연출) ----------
+let flight = null; // {keys, dur, t0}
+function startFlight() {
+  const c = clouds[cur.cloud];
+  const keys = [];
+  const N = 6;
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU;
+    const d = c.distance * (i === 2 ? 0.55 : i === 4 ? 1.3 : 1); // 가까이 → 멀리 변주
+    const pitch = c.pitch + Math.sin(i * 1.7) * 0.12;
+    const dir = direction(a, pitch);
+    keys.push({ p: c.focus.map((x, j) => x - dir[j] * d), yaw: a, pitch, fov: c.fov });
+  }
+  unwrapYaws(keys);
+  flight = { keys, dur: 16, t0: performance.now() / 1000 };
+  show(['flightCap', 'topbar']);
+}
+function endFlight() {
+  flight = null;
+  showResult();
+}
+
+// 자유 비행 입력: 드래그 회전 + 전진/후진 버튼
+(function flyInput() {
+  let drag = null;
+  addEventListener('pointerdown', (e) => {
+    if (!freefly) return;
+    if (e.target.closest('#freeCap')) return;
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  addEventListener('pointermove', (e) => {
+    if (!freefly || !drag) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    drag = { x: e.clientX, y: e.clientY };
+    freefly.yaw -= dx * 0.0042;
+    freefly.pitch = Math.max(-1.35, Math.min(1.35, freefly.pitch - dy * 0.0042));
+  });
+  addEventListener('pointerup', () => { drag = null; });
+  addEventListener('pointercancel', () => { drag = null; });
+  const hold = (id, v) => {
+    const el = $(id);
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (freefly) freefly.thrust = v; });
+    for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => { if (freefly) freefly.thrust = 0; });
+  };
+  hold('flyFwd', 1);
+  hold('flyBack', -1);
+})();
+
 // ---------- 카메라: 구름 종류별 프리셋 프레임 (목표/현재 동일 규칙) ----------
 function camFor(cloudId) {
   const c = clouds[cloudId];
@@ -101,11 +194,30 @@ function rebuild() {
 let last = 0;
 function loop(ms) {
   const t = ms / 1000;
+  const dt = Math.min(0.05, t - (lastT || t));
+  lastT = t;
   if (renderer && sky && !inCompare) {
-    try { renderer.draw(sky, camFor(cur.cloud), t); } catch (e) { console.error(e); }
+    try {
+      let cam = camFor(cur.cloud);
+      if (flight) {
+        const ft = t - flight.t0;
+        if (ft >= flight.dur) { endFlight(); }
+        else {
+          const v = pathView(flight.keys, flight.dur, ft, false);
+          if (v) cam = v;
+        }
+      } else if (freefly) {
+        const dirv = direction(freefly.yaw, freefly.pitch);
+        const spd = 2.4 * (clouds[cur.cloud].distance / 10);
+        freefly.pos = freefly.pos.map((x, i) => x + dirv[i] * freefly.thrust * spd * dt);
+        cam = { position: freefly.pos, yaw: freefly.yaw, pitch: freefly.pitch, fov: freefly.fov };
+      }
+      renderer.draw(sky, cam, t);
+    } catch (e) { console.error(e); }
   }
   requestAnimationFrame(loop);
 }
+let lastT = 0;
 
 // ---------- 렌더러 생성 (환경 결함 우회: 첫 GL 컨텍스트가 빈 버퍼를 내는 경우 캔버스 교체 재시도) ----------
 async function makeRenderer() {
@@ -168,7 +280,7 @@ async function renderTarget() {
 }
 
 // ---------- 화면 전환 ----------
-const screens = ['title', 'case', 'panel', 'targetThumb', 'rail', 'compare', 'result', 'topbar'];
+const screens = ['title', 'case', 'panel', 'targetThumb', 'rail', 'compare', 'result', 'topbar', 'flightCap', 'freeCap'];
 function show(ids) {
   for (const s of screens) $(s).classList.toggle('hidden', !ids.includes(s));
 }
@@ -240,7 +352,7 @@ function openCompare() {
     const him = hctx.createImageData(tw, th);
     for (let i = 0; i < tw * th; i++) {
       const d0 = (Math.abs(da[i * 4] - db[i * 4]) + Math.abs(da[i * 4 + 1] - db[i * 4 + 1]) + Math.abs(da[i * 4 + 2] - db[i * 4 + 2])) / 3;
-      const v = d0 > 26 ? Math.min(255, (d0 - 26) * 4) : 0;
+  const v = d0 > 42 ? Math.min(255, (d0 - 42) * 3.4) : 0;
       him.data[i * 4] = 255; him.data[i * 4 + 1] = 74; him.data[i * 4 + 2] = 90; him.data[i * 4 + 3] = v * 0.72;
     }
     hctx.putImageData(him, 0, 0);
@@ -260,6 +372,8 @@ function openCompare() {
 function loadCase(i) {
   caseIdx = i;
   CASE = CASES[i];
+  flight = null;
+  freefly = null;
   Object.assign(cur, CASE.start);
   targetDataURL = null;
   $('caseLabel').textContent = CASE.title;
@@ -322,22 +436,32 @@ $('bearing').addEventListener('input', (e) => { cur.bearing = Number(e.target.va
 $('compareBtn').addEventListener('click', openCompare);
 $('backBtn').addEventListener('click', () => { inCompare = false; show(['panel', 'targetThumb', 'rail', 'topbar']); });
 
-let lastPassed = false;
-$('submitBtn').addEventListener('click', () => {
-  const { pts, hints } = score();
-  lastPassed = pts >= PASS_SCORE;
+let lastPassed = false, lastPts = 0, lastHints = [];
+function showResult() {
   if (lastPassed) {
     const isLast = caseIdx >= CASES.length - 1;
     $('resultTitle').textContent = '감정 완료';
-    $('resultBody').textContent = `유사도 ${pts.toFixed(1)}% — 사진 속 구름과 일치함을 증명했습니다. ${CASE.title} 종결.`;
+    $('resultBody').textContent = `유사도 ${lastPts.toFixed(1)}% — 사진 속 구름과 일치함을 증명했습니다. ${CASE.title} 종결.`;
     $('resultBtn').textContent = isLast ? '확인' : '다음 사건';
   } else {
     $('resultTitle').textContent = '감정 보류';
-    $('resultBody').textContent = `유사도 ${pts.toFixed(1)}% — 합격선 ${PASS_SCORE}%에 미달합니다. ${hints[0] || ''}`;
+    $('resultBody').textContent = `유사도 ${lastPts.toFixed(1)}% — 합격선 ${PASS_SCORE}%에 미달합니다. ${lastHints[0] || ''}`;
     $('resultBtn').textContent = '계속 조정';
   }
+  $('flyBtn').style.display = lastPassed ? '' : 'none';
   show(['result', 'topbar']);
+}
+$('submitBtn').addEventListener('click', () => {
+  const { pts, hints } = score();
+  lastPassed = pts >= PASS_SCORE;
+  lastPts = pts;
+  lastHints = hints;
+  if (lastPassed) startFlight(); // 합격이면 완주 비행 후 결과 화면
+  else showResult();
 });
+$('skipFlight').addEventListener('click', endFlight);
+$('flyBtn').addEventListener('click', startFreefly);
+$('flyExit').addEventListener('click', endFreefly);
 $('resultBtn').addEventListener('click', async () => {
   if (lastPassed && caseIdx < CASES.length - 1) {
     loadCase(caseIdx + 1);
