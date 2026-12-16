@@ -70,7 +70,7 @@ const PASS_SCORE = 90;
 
 // ---------- 상태 ----------
 const cur = { ...CASE.start };
-let renderer = null, targetRenderer = null;
+let renderer = null;
 let sky = null;
 let targetDataURL = null;
 let inCompare = false;
@@ -131,12 +131,13 @@ async function makeRenderer() {
 // ---------- 목표 사진 렌더 ----------
 // 검증된 빠른 경로: 작은 분리 캔버스 + 8프레임 동기 렌더 + 즉시 readPixels.
 // (이 환경에서는 렌더 시퀀스가 길어지면 캡처 전에 GL 컨텍스트가 죽는 결함이 있다)
+let targetOff = null, targetRenderer = null;
 async function renderTarget() {
   const dbg = {};
   try {
-    const off = document.createElement('canvas');
-    off.width = 960; off.height = 620;
-    const tr = await createCloudRenderer(off);
+    if (!targetOff) { targetOff = document.createElement('canvas'); targetOff.width = 960; targetOff.height = 620; }
+    if (!targetRenderer) targetRenderer = await createCloudRenderer(targetOff);
+    const tr = targetRenderer, off = targetOff;
     const tscene = scene({ ...CASE.target, wind: 0.4 });
     const cam = camFor(CASE.target.cloud);
     for (let i = 0; i < 8; i++) tr.draw(tscene, cam, 10);
@@ -160,7 +161,6 @@ async function renderTarget() {
     dbg.urlLen = targetDataURL.length;
     $('thumbImg').src = targetDataURL;
     $('cmpTarget').src = targetDataURL;
-    tr.dispose();
   } catch (e) {
     dbg.error = String(e && e.message || e);
   }
