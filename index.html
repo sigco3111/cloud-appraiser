@@ -242,6 +242,9 @@
   #rerollDialog h2 { font-size:20px; }
   #rerollDialog p { margin:12px 0 18px; line-height:1.6; color:var(--dim); }
   #rerollDialog form > div { display:flex; gap:8px; justify-content:flex-end; }
+  #deskChoices .deskActions { display:grid; grid-template-columns:1.2fr 1fr; gap:6px; }
+  #deskChoices .deskActions button { min-height:44px; }
+  #deskChoices .deskActions button:disabled { opacity:.52; cursor:default; }
 </style>
 </head>
 <body>
@@ -258,7 +261,7 @@
   <p>사진 속 구름을, 당신의 작업실에서 다시 만들어 증명하십시오.</p>
   <div id="deskChoices">
     <section><small>연속 의뢰 01–03</small><h2>기본 사건</h2><p>세 장의 사진을 순서대로 감정합니다.</p><button class="btn" id="startBtn">기본 사건 열기</button></section>
-    <section><small>반복 의뢰</small><h2>새 의뢰</h2><p id="extraDeskNote">새로운 구름 사진을 한 장씩 받아 감정합니다.</p><button class="btn ghost" id="extraBtn">새 의뢰 받기</button></section>
+    <section><small>반복 의뢰</small><h2>새 의뢰</h2><p id="extraDeskNote">새로운 구름 사진을 한 장씩 받아 감정합니다.</p><div class="deskActions"><button class="btn" id="extraBtn">새 의뢰 받기</button><button class="btn ghost" id="extraResume" disabled>이어하기</button></div></section>
   </div>
 </div>
 
@@ -393,7 +396,7 @@
   <form method="dialog">
     <h2 id="rerollTitle">새 사진으로 갱신할까요?</h2>
     <p>현재 새 의뢰의 조정값과 비교 기록이 초기화됩니다. 기본 사건은 그대로입니다.</p>
-    <div><button class="btn ghost sm" value="cancel" autofocus>취소</button><button class="btn sm" value="refresh">갱신</button></div>
+    <div><button class="btn ghost sm" value="cancel" autofocus>취소</button><button class="btn sm" id="rerollConfirm" value="refresh">갱신</button></div>
   </form>
 </dialog>
 <script>
@@ -404,6 +407,6 @@
     uiVisibility.firstElementChild.textContent = hidden ? 'UI 보기' : 'UI 숨김';
   });
 </script>
-<script type="module" src="game-v20.js"></script>
+<script type="module" src="game-v21.js"></script>
 </body>
 </html>
