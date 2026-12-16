@@ -13,7 +13,7 @@
   * { margin:0; padding:0; box-sizing:border-box; }
   html, body { height:100%; overflow:hidden; background:var(--ink); }
   body { font-family:'Pretendard Variable', Pretendard, sans-serif; color:var(--txt); }
-  #sky { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #sky { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   .hidden { display:none !important; }
   .screen { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; }
 
@@ -95,6 +95,13 @@
   #gauge .pass { color:var(--amber); font-size:12px; margin-top:10px; }
   #hints { min-height:26px; color:var(--amber); font-size:14.5px; text-align:center; }
   #compare .row { display:flex; gap:12px; }
+  #profilePanel { width:min(820px, 96%); }
+  #profilePanel header { display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--txt); }
+  #profilePanel select { background:#121a24; color:var(--txt); border:1px solid var(--line); border-radius:3px; padding:4px 8px; }
+  #profileLegend { font-size:12px; color:var(--dim); }
+  #profileLegend b { color:var(--cyan); }
+  #profileChart { display:block; width:100%; max-height:130px; margin-top:3px; }
+  #compare { overflow:auto; }
 
   /* 결과 */
   #result { z-index:40; background:rgba(6,8,12,.9); flex-direction:column; gap:16px; }
@@ -112,10 +119,88 @@
   #freeCap .row { display:flex; gap:10px; justify-content:center; }
   #freeCap .chip { font-size:15px; padding:12px 22px; touch-action:none; user-select:none; }
 
+  #viewDock { position:fixed; z-index:24; top:64px; left:50%; transform:translateX(-50%);
+    display:flex; flex-wrap:wrap; justify-content:center; gap:5px; width:max-content; max-width:calc(100vw - 20px); }
+  #viewDock .chip { min-width:38px; min-height:38px; padding:4px 9px; }
+  #viewDock .dockLabel { align-self:center; color:var(--txt); background:#0b0f16; padding:5px; font-size:12px; }
+  #case { padding-top:122px; pointer-events:none; }
+  #case > * { pointer-events:auto; }
+  #case.inspecting { display:none; }
+  #panel, #targetThumb { top:116px; }
+  #passList { display:flex; align-items:center; gap:8px; }
+  #passList button { white-space:nowrap; }
+  #result { padding:20px; text-align:center; overflow:auto; }
   @media (max-width: 860px) {
     #panel { width:240px; }
     #case { flex-direction:column; align-items:center; gap:20px; overflow-y:auto; }
-    #photoCard, #brief { width:min(560px, 92vw); }
+    #case { pointer-events:auto; justify-content:flex-start; padding-bottom:36px; }
+    #photoCard, #brief { flex-shrink:0; width:min(560px, 92vw); }
+    #topbar .logo small { display:none; }
+    #rail { flex-wrap:wrap; justify-content:center; padding:6px 10px calc(6px + env(safe-area-inset-bottom)); gap:6px; }
+    #passList { width:100%; overflow-x:auto; padding:2px; }
+    #rail .spacer { display:none; }
+  }
+  @media (max-width: 550px) {
+    #title { padding:20px; text-align:center; }
+    #viewDock .dockLabel { display:none; }
+    #case { padding-top:153px; }
+    #viewDock .chip { padding-inline:7px; min-width:32px; }
+    #title h1 { font-size:44px; }
+    #targetThumb { width:115px; right:10px; padding:5px 5px 8px; }
+    #panel { left:8px; right:8px; top:auto; bottom:102px; width:auto; max-height:34dvh; padding:12px 14px; }
+    #compare { overflow:auto; justify-content:flex-start; padding-top:62px; }
+    #cmpRow { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    .cmpBox { width:100%; min-width:0; }
+    #gauge { order:-1; grid-column:span 2; width:auto; }
+    #freeCap, #flightCap { width:100%; padding:0 10px; bottom:36px; }
+  }
+  /* 야외 관측기의 각진 명판과 의뢰서의 종이 질감 */
+  :root { --ink:#09131b; --ink2:#12232e; --line:#3d5965; --txt:#e8f1ed; --dim:#a2b8bb;
+    --amber:#f1e7c9; --cyan:#9fe0db; }
+  * { scrollbar-width:none; }
+  *::-webkit-scrollbar { display:none; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--cyan); outline-offset:3px; }
+  #title { background:rgba(8,17,25,.55); }
+  #title h1 { text-shadow:none; }
+  #topbar { background:#09131b; border-bottom-color:#69818a; }
+  #topbar .logo small, #viewLabel { display:none; }
+  #brief { background:#f1ebdb; color:#182d39; border:1px solid #f1ebdb; }
+  #brief .body, #brief li { color:#253d45; }
+  #brief h2 { border-bottom-color:#9ba5a3; }
+  #brief h3 { color:#32605e; }
+  #brief li::before { background:#3d7773; border-radius:0; }
+  #brief .btn { background:#17343e; color:#edf4ee; }
+  #photoCard { background:#e9e2ce; box-shadow:7px 10px 0 #09131b; }
+  .btn, .chip, .seg button { border-radius:0; box-shadow:none; }
+  .chip, .seg button { background:#132630; color:var(--txt); }
+  .chip.on, .seg button.on { color:#d7ffef; background:#244446; border-color:#a4d7c7; }
+  #panel { background:#10212b; top:116px; bottom:auto; padding:12px; max-height:calc(100dvh - 183px); overflow:auto; }
+  #panel h2 { display:flex; justify-content:space-between; margin:0 0 10px; color:var(--txt); letter-spacing:.04em; }
+  #panel h2 small { color:var(--dim); font-weight:400; }
+  #instrumentTabs { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; border-bottom:1px solid var(--line); padding-bottom:7px; }
+  #instrumentTabs button { padding:7px 3px; }
+  .instrument { padding-top:9px; }
+  .instrument .ctl { margin-bottom:8px; }
+  #sunDial { background:#091923; width:132px; height:132px; }
+  #sunDot { box-shadow:none; }
+  #rail { background:#10212b; }
+  #gradeBadge { text-shadow:none; }
+  #freeCap { left:22px; bottom:24px; transform:none; text-align:left; width:auto; padding:10px 14px; background:#10212b; border-left:3px solid var(--cyan); }
+  #freeCap .row { justify-content:flex-start; }
+  #freeCap .t { text-shadow:none; }
+  #freeCap kbd { padding:2px 4px; border:1px solid var(--line); color:var(--txt); font:inherit; margin-left:5px; }
+  #flyTouch, #flyFwd, #flyBack { display:none; }
+  @media (pointer:coarse), (hover:none) and (max-width:900px) {
+    #flyKeys { display:none; }
+    #flyTouch, #flyFwd, #flyBack { display:inline-block; }
+  }
+  @media (max-width:550px) {
+    #case { padding-top:122px; }
+    #panel { top:auto; bottom:120px; max-height:42dvh; }
+    #rail { padding-block:5px calc(5px + env(safe-area-inset-bottom)); }
+    #passList { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; }
+    #passList button { padding:4px; min-height:29px; }
+    #freeCap { left:10px; right:10px; bottom:22px; }
   }
 </style>
 </head>
@@ -147,31 +232,38 @@
   </div>
 </div>
 
+<nav id="viewDock" aria-label="카메라 조작" class="hidden">
+  <button class="chip" id="inspectToggle" aria-pressed="false">목표 크게 보기</button>
+  <span class="dockLabel" id="viewLabel">목표 시점</span>
+  <button class="chip" data-view="in" aria-label="확대">+</button>
+  <button class="chip" data-view="out" aria-label="축소">−</button>
+  <button class="chip" data-view="left" aria-label="왼쪽으로 회전">↶</button>
+  <button class="chip" data-view="right" aria-label="오른쪽으로 회전">↷</button>
+  <button class="chip" data-view="pan" aria-pressed="false">이동</button>
+  <button class="chip" data-view="reset">초기화</button>
+</nav>
+
 <div id="studio" class="screen hidden"></div>
 
-<div id="panel" class="hidden">
-  <h2>작업실 조건</h2>
-  <div class="ctl">
-    <label>구름 종류</label>
-    <div class="seg" id="cloudSeg"></div>
+<aside id="panel" class="hidden" aria-label="작업실 조건">
+  <h2><span>조율 장치</span><small>작업실</small></h2>
+  <nav id="instrumentTabs" aria-label="조율 항목">
+    <button class="chip on" data-tool="cloud" aria-pressed="true">형태</button>
+    <button class="chip" data-tool="light" aria-pressed="false">조명</button>
+    <button class="chip" data-tool="sun" aria-pressed="false">태양</button>
+  </nav>
+  <div id="tool-cloud" class="instrument">
+    <div class="ctl"><label>구름 종류</label><div class="seg" id="cloudSeg"></div></div>
+    <div class="ctl"><label for="seed">씨앗 <b id="seedVal">1</b></label><input type="range" id="seed" min="1" max="9" step="1" value="1"></div>
+    <div class="ctl"><label for="density">밀도 <b id="densityVal">1.00</b></label><input type="range" id="density" min="0.6" max="1.6" step="0.01" value="1"></div>
   </div>
-  <div class="ctl">
-    <label>조명</label>
-    <div class="seg" id="lightSeg"></div>
+  <div id="tool-light" class="instrument hidden">
+    <div class="ctl"><label>조명 프리셋</label><div class="seg" id="lightSeg"></div></div>
   </div>
-  <div class="ctl">
-    <label>씨앗 <b id="seedVal">1</b></label>
-    <input type="range" id="seed" min="1" max="9" step="1" value="1">
+  <div id="tool-sun" class="instrument hidden">
+    <div class="ctl"><label>태양 위치 <b id="sunVal"></b></label><div id="sunDial"><span class="north">N</span><div id="sunDot"></div></div></div>
   </div>
-  <div class="ctl">
-    <label>밀도 <b id="densityVal">1.00</b></label>
-    <input type="range" id="density" min="0.6" max="1.6" step="0.01" value="1">
-  </div>
-  <div class="ctl">
-    <label>태양 <b id="sunVal">—</b></label>
-    <div id="sunDial"><span class="north">N</span><div id="sunDot"></div></div>
-  </div>
-</div>
+</aside>
 
 <div id="targetThumb" class="hidden">
   <img id="thumbImg" alt="의뢰 사진">
@@ -179,6 +271,7 @@
 </div>
 
 <div id="rail" class="hidden">
+  <div id="passList" aria-label="검사 패스">
   <button class="chip on" data-pass="0">합성</button>
   <button class="chip" data-pass="1">거리장</button>
   <button class="chip" data-pass="2">침식</button>
@@ -186,6 +279,7 @@
   <button class="chip" data-pass="4">산란</button>
   <button class="chip" data-pass="5">타원체</button>
   <button class="chip" data-pass="6">복셀</button>
+  </div>
   <div class="spacer"></div>
   <button class="btn ghost sm" id="compareBtn">비교</button>
   <button class="btn sm" id="submitBtn">감정 제출</button>
@@ -201,6 +295,16 @@
     </div>
     <div class="cmpBox"><h4>작업실 — 현재 합성 (차이 표시)</h4><canvas id="cmpCanvas" width="960" height="620"></canvas></div>
   </div>
+  <section id="profilePanel" class="hidden" aria-label="단면 비교">
+    <header><label for="profileChannel">단면 비교</label>
+      <select id="profileChannel">
+        <option value="1">밀도</option><option value="0">거리장</option>
+        <option value="2">투과율</option><option value="3">빛 받은 밀도</option>
+      </select>
+      <span id="profileLegend">흰색: 목표 · <b>하늘색: 현재</b></span>
+    </header>
+    <canvas id="profileChart" width="820" height="96" aria-label="목표 구름과 작업실 구름의 단면 그래프"></canvas>
+  </section>
   <div id="hints"></div>
   <div class="row">
     <button class="btn ghost sm" id="backBtn">작업실로 돌아가기</button>
@@ -215,7 +319,8 @@
 
 <div id="freeCap" class="hidden">
   <div class="t">자유 비행</div>
-  <div class="s">드래그 — 시점 회전 · 버튼 — 이동</div>
+  <div class="s" id="flyKeys"><kbd>W A S D</kbd> 이동 <kbd>↑ ↓ ← →</kbd> 시점 <kbd>Q E</kbd> 상승·하강 <kbd>Esc</kbd> 종료</div>
+  <div class="s" id="flyTouch">화면을 밀어 둘러보고 버튼을 눌러 이동</div>
   <div class="row">
     <button class="chip" id="flyBack">후진</button>
     <button class="chip" id="flyFwd">전진</button>
@@ -235,6 +340,6 @@
   </div>
 </div>
 
-<script type="module" src="game.js?v=14"></script>
+<script type="module" src="game-v16.js"></script>
 </body>
 </html>
