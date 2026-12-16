@@ -245,6 +245,16 @@
   #deskChoices .deskActions { display:grid; grid-template-columns:1.2fr 1fr; gap:6px; }
   #deskChoices .deskActions button { min-height:44px; }
   #deskChoices .deskActions button:disabled { opacity:.52; cursor:default; }
+  #topbar { z-index:32; gap:9px; }
+  #topbar .case { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:auto; }
+  #topbar .logo { flex-shrink:0; }
+  #topbar #deskBtn { flex-shrink:0; min-height:40px; padding:6px 10px; background:#142530; border-color:#66818a; }
+  @media(max-width:550px) {
+    #topbar { padding-inline:10px; gap:6px; }
+    #topbar .logo { font-size:15px; }
+    #topbar .case { font-size:11px; }
+    #topbar #deskBtn { min-height:44px; padding-inline:6px; font-size:12px; }
+  }
 </style>
 </head>
 <body>
@@ -252,8 +262,9 @@
 <button id="uiVisibility" type="button" aria-label="UI 숨김 또는 보기" aria-pressed="false"><span>UI 숨김</span></button>
 
 <div id="topbar" class="hidden">
-  <button class="logo" id="deskBtn" type="button" aria-label="의뢰 목록으로 돌아가기">구름 감정사</button>
-  <div class="case" id="caseLabel">사건 #01 — 첫 의뢰</div>
+  <span class="logo">구름 감정사</span>
+  <div class="case" id="caseLabel">사건 #01 · 첫 의뢰</div>
+  <button class="chip" id="deskBtn" type="button" aria-label="나가기, 첫 화면으로 돌아가기">나가기</button>
 </div>
 
 <div id="title" class="screen">
@@ -386,7 +397,7 @@
   <canvas id="trajChart" width="520" height="180"></canvas>
   <p id="bestNote"></p>
   <div class="row" style="display:flex; gap:12px;">
-    <button class="btn ghost sm" id="resultDesk">의뢰 목록</button>
+    <button class="btn ghost sm" id="resultDesk">나가기</button>
     <button class="btn ghost sm" id="flyBtn">자유 비행</button>
     <button class="btn sm" id="resultBtn">확인</button>
   </div>
@@ -407,6 +418,6 @@
     uiVisibility.firstElementChild.textContent = hidden ? 'UI 보기' : 'UI 숨김';
   });
 </script>
-<script type="module" src="game-v21.js"></script>
+<script type="module" src="game-v22.js"></script>
 </body>
 </html>
