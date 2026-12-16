@@ -100,6 +100,10 @@
   #result { z-index:40; background:rgba(6,8,12,.9); flex-direction:column; gap:16px; }
   #result h1 { font-size:42px; font-weight:800; }
   #result p { color:var(--dim); font-size:15px; }
+  #gradeBadge { font-size:64px; font-weight:900; color:var(--amber); line-height:1;
+    text-shadow:0 0 30px rgba(232,176,75,.5); }
+  #trajChart { margin-top:6px; max-width:90vw; }
+  #bestNote { color:var(--amber) !important; font-size:13px !important; }
 
   #flightCap, #freeCap { position:fixed; left:50%; bottom:88px; transform:translateX(-50%); z-index:18; text-align:center; }
   #flightCap .t, #freeCap .t { font-size:17px; font-weight:600; text-shadow:0 2px 14px rgba(0,0,0,.7); }
@@ -221,13 +225,16 @@
 
 <div id="result" class="screen hidden">
   <h1 id="resultTitle">감정 완료</h1>
+  <div id="gradeBadge" class="hidden">S</div>
   <p id="resultBody"></p>
+  <canvas id="trajChart" width="520" height="180"></canvas>
+  <p id="bestNote"></p>
   <div class="row" style="display:flex; gap:12px;">
     <button class="btn ghost" id="flyBtn">자유 비행</button>
     <button class="btn" id="resultBtn">확인</button>
   </div>
 </div>
 
-<script type="module" src="game.js?v=13"></script>
+<script type="module" src="game.js?v=14"></script>
 </body>
 </html>
