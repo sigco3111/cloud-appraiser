@@ -4,6 +4,17 @@ import { createCloudRenderer, scene, orbit, clouds } from './engine/index.mjs';
 const $ = (id) => document.getElementById(id);
 const skyCanvas = $('sky');
 
+// 이 환경(클라우드 크롬)에서는 페이지의 첫 WebGL 컨텍스트가 빈 버퍼를 내보낸다.
+// 작은 웜업 컨텍스트를 먼저 만들어 버리면 이후 컨텍스트는 정상 렌더된다.
+(function warmupGL() {
+  try {
+    const w = document.createElement('canvas');
+    w.width = w.height = 8;
+    const gl = w.getContext('webgl2');
+    if (gl) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+  } catch (e) { /* 무시 */ }
+})();
+
 // ---------- 사건 데이터 ----------
 const CASE = {
   id: 1,
