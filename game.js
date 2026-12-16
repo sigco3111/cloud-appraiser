@@ -75,6 +75,7 @@ let sky = null;
 let targetDataURL = null;
 let inCompare = false;
 let sceneMode = 'target'; // 'target'(의뢰 화면) | 'player'(작업실)
+let compareLog = []; // 비교 시점별 유사도 궤적
 
 // ---------- 사용자 궤도 시점 (확대/축소, 회전, 이동) ----------
 const view = { dist: 1, yaw: 0, pitchOff: 0, pan: [0, 0, 0] };
@@ -474,6 +475,7 @@ function openCompare() {
   };
   timg.src = targetDataURL;
   const { pts, hints } = score();
+  compareLog.push(pts);
   $('simNum').textContent = pts.toFixed(1);
   $('hints').textContent = hints.length ? hints.join(' · ') : '모든 조건이 일치합니다 — 제출하세요';
   show(['compare', 'topbar']);
@@ -487,6 +489,7 @@ function loadCase(i) {
   freefly = null;
   sceneMode = 'target';
   resetView();
+  compareLog = [];
   Object.assign(cur, CASE.start);
   targetDataURL = null;
   $('caseLabel').textContent = CASE.title;
@@ -572,17 +575,77 @@ $('density').addEventListener('input', (e) => { cur.density = Number(e.target.va
 $('compareBtn').addEventListener('click', openCompare);
 $('backBtn').addEventListener('click', () => { inCompare = false; show(['panel', 'targetThumb', 'rail', 'topbar']); });
 
+// ---------- 등급 (벌이 아니라 자랑거리) ----------
+function gradeFor(pts, compares) {
+  if (pts >= 100 && compares <= 2) return 'S';
+  if (pts >= 97 && compares <= 5) return 'A';
+  return 'B';
+}
+const GRADE_RANK = { S: 3, A: 2, B: 1 };
+function bestGrade(caseId) {
+  try { return localStorage.getItem('ca-best-' + caseId) || null; } catch (e) { return null; }
+}
+function saveBest(caseId, g) {
+  try {
+    const prev = bestGrade(caseId);
+    if (!prev || GRADE_RANK[g] > GRADE_RANK[prev]) localStorage.setItem('ca-best-' + caseId, g);
+  } catch (e) { /* 저장 불가 환경 무시 */ }
+}
+function drawTraj(finalPts) {
+  const c = $('trajChart');
+  const ctx = c.getContext('2d');
+  const W = c.width, H = c.height;
+  ctx.clearRect(0, 0, W, H);
+  const data = [...compareLog, finalPts];
+  if (data.length < 1) return;
+  const padL = 34, padB = 24, padT = 10;
+  const x0 = padL, x1 = W - 12, y0 = padT, y1 = H - padB;
+  // 합격선 90
+  const y90 = y1 - (90 / 100) * (y1 - y0);
+  ctx.strokeStyle = '#2c3847'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x0, y90); ctx.lineTo(x1, y90); ctx.stroke();
+  ctx.fillStyle = '#8a98a6'; ctx.font = '11px Pretendard Variable, sans-serif';
+  ctx.fillText('합격선 90', x0 - 2, y90 - 4);
+  // 궤적
+  const n = data.length;
+  const px = (i) => (n === 1 ? (x0 + x1) / 2 : x0 + ((x1 - x0) * i) / (n - 1));
+  const py = (v) => y1 - (Math.min(100, v) / 100) * (y1 - y0);
+  ctx.strokeStyle = '#5ccdee'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  data.forEach((v, i) => { if (i === 0) ctx.moveTo(px(i), py(v)); else ctx.lineTo(px(i), py(v)); });
+  if (n > 1) ctx.stroke();
+  data.forEach((v, i) => {
+    const last = i === n - 1;
+    ctx.fillStyle = last ? '#e8b04b' : '#5ccdee';
+    ctx.beginPath(); ctx.arc(px(i), py(v), last ? 5 : 3.5, 0, 7); ctx.fill();
+    ctx.fillStyle = '#8a98a6';
+    ctx.fillText(i === n - 1 ? '제출' : '비교' + (i + 1), px(i) - 12, y1 + 16);
+  });
+}
+
 let lastPassed = false, lastPts = 0, lastHints = [];
 function showResult() {
+  const chart = $('trajChart'), badge = $('gradeBadge'), best = $('bestNote');
   if (lastPassed) {
     const isLast = caseIdx >= CASES.length - 1;
+    const g = gradeFor(lastPts, compareLog.length);
+    saveBest(CASE.id, g);
+    const bestG = bestGrade(CASE.id);
     $('resultTitle').textContent = '감정 완료';
     $('resultBody').textContent = `유사도 ${lastPts.toFixed(1)}% — 사진 속 구름과 일치함을 증명했습니다. ${CASE.title} 종결.`;
     $('resultBtn').textContent = isLast ? '확인' : '다음 사건';
+    badge.textContent = g;
+    badge.classList.remove('hidden');
+    chart.classList.remove('hidden');
+    drawTraj(lastPts);
+    best.textContent = `비교 ${compareLog.length}회 · 이 사건 최고 등급: ${bestG}`;
   } else {
     $('resultTitle').textContent = '감정 보류';
     $('resultBody').textContent = `유사도 ${lastPts.toFixed(1)}% — 합격선 ${PASS_SCORE}%에 미달합니다. ${lastHints[0] || ''}`;
     $('resultBtn').textContent = '계속 조정';
+    badge.classList.add('hidden');
+    chart.classList.add('hidden');
+    best.textContent = '';
   }
   $('flyBtn').style.display = lastPassed ? '' : 'none';
   show(['result', 'topbar']);
