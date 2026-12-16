@@ -4,17 +4,6 @@ import { createCloudRenderer, scene, orbit, clouds } from './engine/index.mjs';
 const $ = (id) => document.getElementById(id);
 const skyCanvas = $('sky');
 
-// 이 환경(클라우드 크롬)에서는 페이지의 첫 WebGL 컨텍스트가 빈 버퍼를 내보낸다.
-// 작은 웜업 컨텍스트를 먼저 만들어 버리면 이후 컨텍스트는 정상 렌더된다.
-(function warmupGL() {
-  try {
-    const w = document.createElement('canvas');
-    w.width = w.height = 8;
-    const gl = w.getContext('webgl2');
-    if (gl) { gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
-  } catch (e) { /* 무시 */ }
-})();
-
 // ---------- 사건 데이터 ----------
 const CASE = {
   id: 1,
@@ -76,37 +65,42 @@ function loop(ms) {
   requestAnimationFrame(loop);
 }
 
-// ---------- 목표 사진 렌더 (숨긴 캔버스, 누적 후 캡처) ----------
+// ---------- 목표 사진 렌더 ----------
+// 단일 렌더러를 DOM에 표시되는 skyCanvas에 만들고, 목표 씬을 먼저 그려 readPixels로 캡처한다.
+// (이 환경에서는 DOM에 붙지 않은 캔버스의 컨텍스트 readback이 실패하는 결함이 있다)
 async function renderTarget() {
   const dbg = {};
   try {
-    const off = document.createElement('canvas');
-    off.width = 960; off.height = 620;
-    targetRenderer = await createCloudRenderer(off);
+    renderer = await createCloudRenderer(skyCanvas);
     const tscene = scene({ ...CASE.target, wind: 0.4 });
     const cam = camFor(CASE.target.cloud);
-    const photo = $('targetPhoto').getContext('2d');
-    // 동기 렌더 후 같은 태스크에서 gl.readPixels로 직접 캡처 (drawImage/toDataURL 읽기는 이 환경에서 불안정)
-    for (let i = 0; i < 32; i++) targetRenderer.draw(tscene, cam, 10);
+    for (let i = 0; i < 32; i++) renderer.draw(tscene, cam, 10);
     dbg.drawn = 32;
-    const gl = off.getContext('webgl2');
-    const W = off.width, Hh = off.height;
+    const gl = skyCanvas.getContext('webgl2');
+    const W = skyCanvas.width, Hh = skyCanvas.height;
     const buf = new Uint8Array(W * Hh * 4);
     gl.readPixels(0, 0, W, Hh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     let nz = 0;
     for (let i = 0; i < buf.length; i += 4) { if (buf[i + 3] > 0) nz++; }
     dbg.probeNonZero = nz;
-    // Y를 뒤집어 2D 캔버스에 기록
-    const img = photo.createImageData(W, Hh);
+    const photo = $('targetPhoto');
+    const pctx = photo.getContext('2d');
+    const img = pctx.createImageData(W, Hh);
     for (let y = 0; y < Hh; y++) {
       const src = (Hh - 1 - y) * W * 4;
       img.data.set(buf.subarray(src, src + W * 4), y * W * 4);
     }
-    photo.putImageData(img, 0, 0);
-    targetDataURL = $('targetPhoto').toDataURL('image/png');
+    // targetPhoto 비율에 맞게 임시 캔버스를 거쳐 그린다
+    const tmp = document.createElement('canvas');
+    tmp.width = W; tmp.height = Hh;
+    tmp.getContext('2d').putImageData(img, 0, 0);
+    pctx.fillStyle = '#000'; pctx.fillRect(0, 0, photo.width, photo.height);
+    pctx.drawImage(tmp, 0, 0, photo.width, photo.height);
+    targetDataURL = photo.toDataURL('image/png');
     dbg.urlLen = targetDataURL.length;
     $('thumbImg').src = targetDataURL;
     $('cmpTarget').src = targetDataURL;
+    rebuild();
   } catch (e) {
     dbg.error = String(e && e.message || e);
   }
@@ -214,7 +208,6 @@ $('startBtn').addEventListener('click', async () => {
 $('appraiseBtn').addEventListener('click', async () => {
   show(['panel', 'targetThumb', 'rail', 'topbar']);
   rebuild();
-  if (!renderer) renderer = await createCloudRenderer(skyCanvas);
 });
 
 $('targetThumb').addEventListener('click', () => {
