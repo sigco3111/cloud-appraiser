@@ -72,19 +72,21 @@ async function renderTarget() {
   targetRenderer = await createCloudRenderer(off);
   const tscene = scene({ ...CASE.target, wind: 0.4 });
   const cam = camFor(CASE.target.cloud);
+  const photo = $('targetPhoto').getContext('2d');
   let frames = 0;
   await new Promise((resolve) => {
-    function step(ms) {
+    function step() {
       targetRenderer.draw(tscene, cam, 10);
-      if (++frames < 64) requestAnimationFrame(step); else resolve();
+      if (++frames < 64) { requestAnimationFrame(step); return; }
+      // WebGL 드로잉 버퍼는 같은 태스크 안에서만 읽을 수 있다 — 마지막 드로 직후에 캡처
+      photo.drawImage(off, 0, 0);
+      targetDataURL = off.toDataURL('image/png');
+      $('thumbImg').src = targetDataURL;
+      $('cmpTarget').src = targetDataURL;
+      resolve();
     }
     requestAnimationFrame(step);
   });
-  const photo = $('targetPhoto').getContext('2d');
-  photo.drawImage(off, 0, 0);
-  targetDataURL = off.toDataURL('image/png');
-  $('thumbImg').src = targetDataURL;
-  $('cmpTarget').src = targetDataURL;
 }
 
 // ---------- 화면 전환 ----------
@@ -126,12 +128,12 @@ function score() {
 // ---------- 비교 모드 ----------
 function openCompare() {
   inCompare = true;
-  // 현재 합성 캡처
+  // 같은 태스크에서 한 프레임 그리고 즉시 캡처해야 WebGL 버퍼가 유효하다
+  renderer.draw(sky, camFor(cur.cloud), performance.now() / 1000);
   const c = $('cmpCanvas');
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(skyCanvas, 0, 0, c.width, c.height);
-  // 목표와 픽셀 차이 히트맵
   const tw = 160, th = 104;
   const a = document.createElement('canvas'); a.width = tw; a.height = th;
   const b = document.createElement('canvas'); b.width = tw; b.height = th;
