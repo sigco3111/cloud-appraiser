@@ -233,6 +233,15 @@
     #result .row button { padding-inline:12px; }
     #deskChoices p { min-height:0; margin-bottom:9px; }
   }
+  #extraCaseActions { display:inline-block; margin:10px 0 0 26px; }
+  #brief #rerollBtn { margin:0; background:transparent; color:#193b43; border:1px solid #3d7773; padding:9px 14px; }
+  #brief #rerollBtn:disabled { opacity:.5; cursor:default; }
+  #extraSaveStatus { margin-top:6px; font-size:12px; color:#305956; }
+  #rerollDialog { z-index:60; width:min(350px,calc(100% - 28px)); margin:auto; padding:18px; background:#10212b; color:var(--txt); border:1px solid #69818a; }
+  #rerollDialog::backdrop { background:rgba(0,0,0,.64); }
+  #rerollDialog h2 { font-size:20px; }
+  #rerollDialog p { margin:12px 0 18px; line-height:1.6; color:var(--dim); }
+  #rerollDialog form > div { display:flex; gap:8px; justify-content:flex-end; }
 </style>
 </head>
 <body>
@@ -249,7 +258,7 @@
   <p>사진 속 구름을, 당신의 작업실에서 다시 만들어 증명하십시오.</p>
   <div id="deskChoices">
     <section><small>연속 의뢰 01–03</small><h2>기본 사건</h2><p>세 장의 사진을 순서대로 감정합니다.</p><button class="btn" id="startBtn">기본 사건 열기</button></section>
-    <section><small>반복 의뢰</small><h2>새 의뢰</h2><p>새로운 구름 사진을 한 장씩 받아 감정합니다.</p><button class="btn ghost" id="extraBtn">새 의뢰 받기</button></section>
+    <section><small>반복 의뢰</small><h2>새 의뢰</h2><p id="extraDeskNote">새로운 구름 사진을 한 장씩 받아 감정합니다.</p><button class="btn ghost" id="extraBtn">새 의뢰 받기</button></section>
   </div>
 </div>
 
@@ -264,6 +273,10 @@
     <h3>측정 단서</h3>
     <ul id="clueList"></ul>
     <button class="btn" id="appraiseBtn">감정 시작</button>
+    <div id="extraCaseActions" class="hidden">
+      <button class="btn ghost sm" type="button" id="rerollBtn">의뢰 갱신</button>
+      <p id="extraSaveStatus" aria-live="polite"></p>
+    </div>
   </div>
 </div>
 
@@ -376,6 +389,13 @@
   </div>
 </div>
 
+<dialog id="rerollDialog" aria-labelledby="rerollTitle">
+  <form method="dialog">
+    <h2 id="rerollTitle">새 사진으로 갱신할까요?</h2>
+    <p>현재 새 의뢰의 조정값과 비교 기록이 초기화됩니다. 기본 사건은 그대로입니다.</p>
+    <div><button class="btn ghost sm" value="cancel" autofocus>취소</button><button class="btn sm" value="refresh">갱신</button></div>
+  </form>
+</dialog>
 <script>
   const uiVisibility = document.querySelector('#uiVisibility');
   uiVisibility.addEventListener('click', () => {
@@ -384,6 +404,6 @@
     uiVisibility.firstElementChild.textContent = hidden ? 'UI 보기' : 'UI 숨김';
   });
 </script>
-<script type="module" src="game-v19.js"></script>
+<script type="module" src="game-v20.js"></script>
 </body>
 </html>
