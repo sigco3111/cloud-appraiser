@@ -4,30 +4,72 @@ import { createCloudRenderer, scene, orbit, clouds } from './engine/index.mjs';
 const $ = (id) => document.getElementById(id);
 let skyCanvas = $('sky');
 
-// ---------- 사건 데이터 ----------
-const CASE = {
-  id: 1,
-  title: '사건 #01 — 첫 의뢰',
-  target: { cloud: 'cumulus', lighting: 'gold', seed: 7, density: 1.2, bearing: 220 },
-  brief: [
-    '오래전 찍힌 사진 한 장.',
-    '이 구름을 다시 만날 수 있습니까.',
-    '조건은 같아야 합니다 — 구름의 종류,',
-    '씨앗, 태양의 각도까지.',
-    '감정소의 장치로 증명해 주십시오.',
-  ],
-  clues: [
-    '뭉게뭉게 — 적운 계열로 보임 (세 종 중 하나)',
-    '씨앗은 한 자리 수, 소문난 행운의 수',
-    '평소보다 조금 꽉 찬 구름 — 밀도 약간 높음',
-    '해는 남서쪽에서 비췄다 (방위각 200~240°)',
-  ],
-  cloudChoices: ['cumulus', 'cumulonimbus', 'cirrus'],
-};
+// ---------- 사건 데이터 (챕터제) ----------
+const CASES = [
+  {
+    id: 1,
+    title: '사건 #01 — 첫 의뢰',
+    target: { cloud: 'cumulus', lighting: 'gold', seed: 7, density: 1.2, bearing: 220 },
+    brief: [
+      '오래전 찍힌 사진 한 장.',
+      '이 구름을 다시 만날 수 있습니까.',
+      '조건은 같아야 합니다 — 구름의 종류,',
+      '씨앗, 태양의 각도까지.',
+      '감정소의 장치로 증명해 주십시오.',
+    ],
+    clues: [
+      '뭉게뭉게 — 적운 계열로 보임 (세 종 중 하나)',
+      '씨앗은 한 자리 수, 소문난 행운의 수',
+      '평소보다 조금 꽉 찬 구름 — 밀도 약간 높음',
+      '해는 남서쪽에서 비췄다 (방위각 200~240°)',
+    ],
+    cloudChoices: ['cumulus', 'cumulonimbus', 'cirrus'],
+    start: { cloud: 'cumulonimbus', seed: 1, density: 1.0, bearing: 56 },
+  },
+  {
+    id: 2,
+    title: '사건 #02 — 새벽의 실타래',
+    target: { cloud: 'cirrus', lighting: 'dawn', seed: 3, density: 0.8, bearing: 300 },
+    brief: [
+      '새벽녘에 찍혔다는 사진 한 장.',
+      '실타래처럼 흩날리는 구름,',
+      '의뢰인은 그 새벽을 다시 보고 싶답니다.',
+      '증명은 감정소의 몫입니다.',
+    ],
+    clues: [
+      '실타래 같은 권운 — 높은 곳의 얼음 구름',
+      '파스텔 새벽빛',
+      '성긴 구름 — 밀도가 낮다 (1.0 아래)',
+      '빛은 북서쪽에서 (방위각 280~320°)',
+    ],
+    cloudChoices: ['cirrus', 'lenticular', 'stratocumulus'],
+    start: { cloud: 'lenticular', seed: 5, density: 1.2, bearing: 54 },
+  },
+  {
+    id: 3,
+    title: '사건 #03 — 침묵하는 적란운',
+    target: { cloud: 'supercell', lighting: 'storm', seed: 5, density: 1.0, bearing: 32 },
+    brief: [
+      '폭풍이 지나간 뒤 남은 사진.',
+      '하늘을 삼킬 듯한 거대한 구름 —',
+      '그날의 하늘을 그대로 되돌려 주십시오.',
+    ],
+    clues: [
+      '회전하는 거대 폭풍 — 슈퍼셀',
+      '폭풍 조명, 어둡고 무거운 빛',
+      '밀도는 보통 (1.0 근처)',
+      '빛은 북동쪽 (방위각 20~50°)',
+    ],
+    cloudChoices: ['supercell', 'cumulonimbus', 'mammatus'],
+    start: { cloud: 'cumulonimbus', seed: 2, density: 1.3, bearing: 200 },
+  },
+];
+let caseIdx = 0;
+let CASE = CASES[0];
 const PASS_SCORE = 90;
 
 // ---------- 상태 ----------
-const cur = { cloud: 'cumulonimbus', seed: 1, density: 1.0, bearing: 56 };
+const cur = { ...CASE.start };
 let renderer = null, targetRenderer = null;
 let sky = null;
 let targetDataURL = null;
@@ -214,12 +256,39 @@ function openCompare() {
   show(['compare', 'topbar']);
 }
 
+// ---------- 사건 로드 ----------
+function loadCase(i) {
+  caseIdx = i;
+  CASE = CASES[i];
+  Object.assign(cur, CASE.start);
+  targetDataURL = null;
+  $('caseLabel').textContent = CASE.title;
+  $('briefBody').innerHTML = CASE.brief.join('<br>');
+  $('clueList').innerHTML = CASE.clues.map((c) => `<li>${c}</li>`).join('');
+  // 구름 종류 선택 버튼 재구성
+  seg.innerHTML = '';
+  for (const id of CASE.cloudChoices) {
+    const b = document.createElement('button');
+    b.textContent = clouds[id].name;
+    b.dataset.id = id;
+    if (id === cur.cloud) b.classList.add('on');
+    b.addEventListener('click', () => {
+      seg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      cur.cloud = id;
+      rebuild();
+    });
+    seg.appendChild(b);
+  }
+  $('seed').value = cur.seed; $('seedVal').textContent = cur.seed;
+  $('density').value = cur.density; $('densityVal').textContent = cur.density.toFixed(2);
+  $('bearing').value = cur.bearing; $('bearingVal').textContent = cur.bearing + '°';
+  if (sky) rebuild();
+}
+
 // ---------- 이벤트 ----------
 $('startBtn').addEventListener('click', async () => {
   show(['case', 'topbar']);
-  $('briefBody').innerHTML = CASE.brief.join('<br>');
-  $('clueList').innerHTML = CASE.clues.map((c) => `<li>${c}</li>`).join('');
-  $('caseLabel').textContent = CASE.title;
   if (!targetDataURL) await renderTarget();
 });
 
@@ -242,21 +311,9 @@ document.querySelectorAll('#rail .chip').forEach((chipEl) => {
   });
 });
 
-// 구름 종류 선택
+// 구름 종류 선택 (사건별로 loadCase가 재구성)
 const seg = $('cloudSeg');
-for (const id of CASE.cloudChoices) {
-  const b = document.createElement('button');
-  b.textContent = clouds[id].name;
-  b.dataset.id = id;
-  if (id === cur.cloud) b.classList.add('on');
-  b.addEventListener('click', () => {
-    seg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
-    b.classList.add('on');
-    cur.cloud = id;
-    rebuild();
-  });
-  seg.appendChild(b);
-}
+loadCase(0);
 
 $('seed').addEventListener('input', (e) => { cur.seed = Number(e.target.value); $('seedVal').textContent = cur.seed; rebuild(); });
 $('density').addEventListener('input', (e) => { cur.density = Number(e.target.value); $('densityVal').textContent = cur.density.toFixed(2); rebuild(); });
@@ -265,22 +322,33 @@ $('bearing').addEventListener('input', (e) => { cur.bearing = Number(e.target.va
 $('compareBtn').addEventListener('click', openCompare);
 $('backBtn').addEventListener('click', () => { inCompare = false; show(['panel', 'targetThumb', 'rail', 'topbar']); });
 
+let lastPassed = false;
 $('submitBtn').addEventListener('click', () => {
   const { pts, hints } = score();
-  if (pts >= PASS_SCORE) {
+  lastPassed = pts >= PASS_SCORE;
+  if (lastPassed) {
+    const isLast = caseIdx >= CASES.length - 1;
     $('resultTitle').textContent = '감정 완료';
-    $('resultBody').textContent = `유사도 ${pts.toFixed(1)}% — 사진 속 구름과 일치함을 증명했습니다. 사건 #01 종결.`;
+    $('resultBody').textContent = `유사도 ${pts.toFixed(1)}% — 사진 속 구름과 일치함을 증명했습니다. ${CASE.title} 종결.`;
+    $('resultBtn').textContent = isLast ? '확인' : '다음 사건';
   } else {
     $('resultTitle').textContent = '감정 보류';
     $('resultBody').textContent = `유사도 ${pts.toFixed(1)}% — 합격선 ${PASS_SCORE}%에 미달합니다. ${hints[0] || ''}`;
+    $('resultBtn').textContent = '계속 조정';
   }
   show(['result', 'topbar']);
 });
-$('resultBtn').addEventListener('click', () => {
+$('resultBtn').addEventListener('click', async () => {
+  if (lastPassed && caseIdx < CASES.length - 1) {
+    loadCase(caseIdx + 1);
+    show(['case', 'topbar']);
+    await renderTarget();
+    return;
+  }
   show(['panel', 'targetThumb', 'rail', 'topbar']);
 });
 
 // 디버그/검증 핸들
-window.__CA = { cur, score, CASE, getSky: () => sky, getTargetRenderer: () => targetRenderer, renderTarget };
+window.__CA = { cur, score, CASES, getSky: () => sky, renderTarget, loadCase, getCaseIdx: () => caseIdx };
 
 requestAnimationFrame(loop);
