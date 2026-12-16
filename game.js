@@ -2,7 +2,7 @@
 import { createCloudRenderer, scene, orbit, clouds } from './engine/index.mjs';
 
 const $ = (id) => document.getElementById(id);
-const skyCanvas = $('sky');
+let skyCanvas = $('sky');
 
 // ---------- 사건 데이터 ----------
 const CASE = {
@@ -65,13 +65,32 @@ function loop(ms) {
   requestAnimationFrame(loop);
 }
 
+// ---------- 렌더러 생성 (환경 결함 우회: 첫 GL 컨텍스트가 빈 버퍼를 내는 경우 캔버스 교체 재시도) ----------
+async function makeRenderer() {
+  let cv = skyCanvas;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const r = await createCloudRenderer(cv);
+    const s0 = scene({ cloud: 'cumulus', seed: 1 });
+    for (let i = 0; i < 4; i++) r.draw(s0, camFor('cumulus'), 1);
+    const gl = cv.getContext('webgl2');
+    const buf = new Uint8Array(cv.width * cv.height * 4);
+    gl.readPixels(0, 0, cv.width, cv.height, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    let nz = 0;
+    for (let i = 0; i < buf.length; i += 4) { if (buf[i + 3] > 0) nz++; }
+    if (nz > 0) { skyCanvas = cv; return r; }
+    const fresh = cv.cloneNode(false);
+    fresh.width = cv.width; fresh.height = cv.height;
+    cv.parentNode.replaceChild(fresh, cv);
+    cv = fresh;
+  }
+  throw Error('WebGL 준비에 실패했습니다');
+}
+
 // ---------- 목표 사진 렌더 ----------
-// 단일 렌더러를 DOM에 표시되는 skyCanvas에 만들고, 목표 씬을 먼저 그려 readPixels로 캡처한다.
-// (이 환경에서는 DOM에 붙지 않은 캔버스의 컨텍스트 readback이 실패하는 결함이 있다)
 async function renderTarget() {
   const dbg = {};
   try {
-    renderer = await createCloudRenderer(skyCanvas);
+    renderer = await makeRenderer();
     const tscene = scene({ ...CASE.target, wind: 0.4 });
     const cam = camFor(CASE.target.cloud);
     for (let i = 0; i < 32; i++) renderer.draw(tscene, cam, 10);
