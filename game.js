@@ -86,20 +86,24 @@ async function renderTarget() {
     const tscene = scene({ ...CASE.target, wind: 0.4 });
     const cam = camFor(CASE.target.cloud);
     const photo = $('targetPhoto').getContext('2d');
-    // rAF로 나눠 그리면 이 환경에서 드로잉 버퍼 읽기가 실패한다 — 동기 렌더 후 같은 태스크에서 캡처
+    // 동기 렌더 후 같은 태스크에서 gl.readPixels로 직접 캡처 (drawImage/toDataURL 읽기는 이 환경에서 불안정)
     for (let i = 0; i < 32; i++) targetRenderer.draw(tscene, cam, 10);
     dbg.drawn = 32;
-    // 자가 진단: 별도 2D 캔버스로 픽셀 판독
-    const probe = document.createElement('canvas');
-    probe.width = 960; probe.height = 620;
-    const px2 = probe.getContext('2d');
-    px2.drawImage(off, 0, 0);
-    const pd = px2.getImageData(0, 0, 960, 620).data;
+    const gl = off.getContext('webgl2');
+    const W = off.width, Hh = off.height;
+    const buf = new Uint8Array(W * Hh * 4);
+    gl.readPixels(0, 0, W, Hh, gl.RGBA, gl.UNSIGNED_BYTE, buf);
     let nz = 0;
-    for (let i = 0; i < pd.length; i += 4) { if (pd[i + 3] > 0) nz++; }
+    for (let i = 0; i < buf.length; i += 4) { if (buf[i + 3] > 0) nz++; }
     dbg.probeNonZero = nz;
-    photo.drawImage(off, 0, 0);
-    targetDataURL = off.toDataURL('image/png');
+    // Y를 뒤집어 2D 캔버스에 기록
+    const img = photo.createImageData(W, Hh);
+    for (let y = 0; y < Hh; y++) {
+      const src = (Hh - 1 - y) * W * 4;
+      img.data.set(buf.subarray(src, src + W * 4), y * W * 4);
+    }
+    photo.putImageData(img, 0, 0);
+    targetDataURL = $('targetPhoto').toDataURL('image/png');
     dbg.urlLen = targetDataURL.length;
     $('thumbImg').src = targetDataURL;
     $('cmpTarget').src = targetDataURL;
@@ -148,17 +152,30 @@ function score() {
 // ---------- 비교 모드 ----------
 function openCompare() {
   inCompare = true;
-  // 같은 태스크에서 한 프레임 그리고 즉시 캡처해야 WebGL 버퍼가 유효하다
+  // 같은 태스크에서 한 프레임 그리고 즉시 readPixels로 캡처해야 버퍼가 유효하다
   renderer.draw(sky, camFor(cur.cloud), performance.now() / 1000);
+  const gl2 = skyCanvas.getContext('webgl2');
+  const SW = skyCanvas.width, SH = skyCanvas.height;
+  const sbuf = new Uint8Array(SW * SH * 4);
+  gl2.readPixels(0, 0, SW, SH, gl2.RGBA, gl2.UNSIGNED_BYTE, sbuf);
+  const snap = document.createElement('canvas');
+  snap.width = SW; snap.height = SH;
+  const sctx = snap.getContext('2d');
+  const sim = sctx.createImageData(SW, SH);
+  for (let y = 0; y < SH; y++) {
+    const src = (SH - 1 - y) * SW * 4;
+    sim.data.set(sbuf.subarray(src, src + SW * 4), y * SW * 4);
+  }
+  sctx.putImageData(sim, 0, 0);
   const c = $('cmpCanvas');
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(skyCanvas, 0, 0, c.width, c.height);
+  ctx.drawImage(snap, 0, 0, c.width, c.height);
   const tw = 160, th = 104;
   const a = document.createElement('canvas'); a.width = tw; a.height = th;
   const b = document.createElement('canvas'); b.width = tw; b.height = th;
   const actx = a.getContext('2d'), bctx = b.getContext('2d');
-  actx.drawImage(skyCanvas, 0, 0, tw, th);
+  actx.drawImage(snap, 0, 0, tw, th);
   const timg = new Image();
   timg.onload = () => {
     bctx.drawImage(timg, 0, 0, tw, th);
@@ -252,6 +269,6 @@ $('resultBtn').addEventListener('click', () => {
 });
 
 // 디버그/검증 핸들
-window.__CA = { cur, score, CASE, getSky: () => sky };
+window.__CA = { cur, score, CASE, getSky: () => sky, getTargetRenderer: () => targetRenderer, renderTarget };
 
 requestAnimationFrame(loop);
