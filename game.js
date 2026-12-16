@@ -73,20 +73,12 @@ async function renderTarget() {
   const tscene = scene({ ...CASE.target, wind: 0.4 });
   const cam = camFor(CASE.target.cloud);
   const photo = $('targetPhoto').getContext('2d');
-  let frames = 0;
-  await new Promise((resolve) => {
-    function step() {
-      targetRenderer.draw(tscene, cam, 10);
-      if (++frames < 64) { requestAnimationFrame(step); return; }
-      // WebGL 드로잉 버퍼는 같은 태스크 안에서만 읽을 수 있다 — 마지막 드로 직후에 캡처
-      photo.drawImage(off, 0, 0);
-      targetDataURL = off.toDataURL('image/png');
-      $('thumbImg').src = targetDataURL;
-      $('cmpTarget').src = targetDataURL;
-      resolve();
-    }
-    requestAnimationFrame(step);
-  });
+  // rAF로 나눠 그리면 이 환경에서 드로잉 버퍼 읽기가 실패한다 — 동기 렌더 후 같은 태스크에서 캡처
+  for (let i = 0; i < 32; i++) targetRenderer.draw(tscene, cam, 10);
+  photo.drawImage(off, 0, 0);
+  targetDataURL = off.toDataURL('image/png');
+  $('thumbImg').src = targetDataURL;
+  $('cmpTarget').src = targetDataURL;
 }
 
 // ---------- 화면 전환 ----------
