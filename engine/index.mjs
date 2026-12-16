@@ -59,9 +59,16 @@ void main(){
   frag=vec4(image+.33*(1.-filtering)*(image-soft)+(glow+beams)*(1.-image)+grain*.009,1.);
 }`;
 async function source(name){
-  const response=await fetch(new URL(name,import.meta.url));
-  if(!response.ok)throw Error('Cloud Lab이 '+name+' 파일을 불러오지 못했습니다');
-  return name.endsWith('.dat')?new Uint8Array(await response.arrayBuffer()):response.text();
+  try{
+    const response=await fetch(new URL(name,import.meta.url));
+    if(response.ok)return name.endsWith('.dat')?new Uint8Array(await response.arrayBuffer()):response.text();
+  }catch(e){/* fall through to mirror for binary data */}
+  if(name.endsWith('.dat')){
+    // cells.dat 미러: 동일 파일이 배포된 monsoon-command Pages (GitHub Pages는 CORS * 허용)
+    const mirror=await fetch('https://sigco3111.github.io/monsoon-command/engine/'+name);
+    if(mirror.ok)return new Uint8Array(await mirror.arrayBuffer());
+  }
+  throw Error('Cloud Lab이 '+name+' 파일을 불러오지 못했습니다');
 }
 const shapeSize=[160,112,160],lightSize=[96,72,96];
 
