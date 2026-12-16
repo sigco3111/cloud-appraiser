@@ -255,6 +255,20 @@
     #topbar .case { font-size:11px; }
     #topbar #deskBtn { min-height:44px; padding-inline:6px; font-size:12px; }
   }
+  #foldPanel { display:none; }
+  @media(max-width:550px) {
+    #panel[data-collapsed="true"] #panelBody { display:none; }
+    #panel { bottom:calc(119px + env(safe-area-inset-bottom)); padding:8px 11px; display:flex; flex-direction:column; overflow:hidden; }
+    #panel h2 { align-items:center; margin-bottom:0; flex-shrink:0; }
+    #panelBody { margin-top:7px; min-height:0; overflow:auto; overscroll-behavior:contain; }
+    #foldPanel { display:block; min-height:36px; padding:4px 9px; }
+    #photoCard { padding:8px 8px 14px; transform:none; }
+    #photoCard figcaption { margin-top:7px; }
+    #case { overscroll-behavior:contain; padding-bottom:calc(20px + env(safe-area-inset-bottom)); }
+    #viewDock { gap:3px; }
+    #viewDock .chip { padding-inline:5px; }
+    #targetThumb { width:100px; }
+  }
 </style>
 </head>
 <body>
@@ -307,8 +321,9 @@
 
 <div id="studio" class="screen hidden"></div>
 
-<aside id="panel" class="hidden" aria-label="작업실 조건">
-  <h2><span>조율 장치</span><small>작업실</small></h2>
+<aside id="panel" class="hidden" data-collapsed="true" aria-label="작업실 조건">
+  <h2><span>조율 장치</span><button class="chip" id="foldPanel" type="button" aria-controls="panelBody" aria-expanded="false">설정 열기</button></h2>
+  <div id="panelBody">
   <nav id="instrumentTabs" aria-label="조율 항목">
     <button class="chip on" data-tool="cloud" aria-pressed="true">형태</button>
     <button class="chip" data-tool="light" aria-pressed="false">조명</button>
@@ -324,6 +339,7 @@
   </div>
   <div id="tool-sun" class="instrument hidden">
     <div class="ctl"><label>태양 위치 <b id="sunVal"></b></label><div id="sunDial"><span class="north">N</span><div id="sunDot"></div></div></div>
+  </div>
   </div>
 </aside>
 
@@ -418,6 +434,6 @@
     uiVisibility.firstElementChild.textContent = hidden ? 'UI 보기' : 'UI 숨김';
   });
 </script>
-<script type="module" src="game-v23.js"></script>
+<script type="module" src="game-v24.js"></script>
 </body>
 </html>
