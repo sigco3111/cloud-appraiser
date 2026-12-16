@@ -1,5 +1,5 @@
 // 구름 감정사 — cloud-lab-ko 엔진 기반 역설계 추리 퍼즐
-import { createCloudRenderer, scene, orbit, clouds, direction } from './engine/index.mjs';
+import { createCloudRenderer, scene, orbit, clouds, direction, lighting } from './engine/index.mjs';
 
 const $ = (id) => document.getElementById(id);
 let skyCanvas = $('sky');
@@ -18,13 +18,13 @@ const CASES = [
       '감정소의 장치로 증명해 주십시오.',
     ],
     clues: [
-      '뭉게뭉게 — 적운 계열로 보임 (세 종 중 하나)',
+      '뭉게뭉게 — 적운 계열로 보임',
       '씨앗은 한 자리 수, 소문난 행운의 수',
       '평소보다 조금 꽉 찬 구름 — 밀도 약간 높음',
+      '황금빛 조명 — 골든 아워',
       '해는 남서쪽에서 비췄다 (방위각 200~240°)',
     ],
-    cloudChoices: ['cumulus', 'cumulonimbus', 'cirrus'],
-    start: { cloud: 'cumulonimbus', seed: 1, density: 1.0, bearing: 56 },
+    start: { cloud: 'cumulonimbus', lighting: 'storm', seed: 1, density: 1.0 },
   },
   {
     id: 2,
@@ -42,8 +42,8 @@ const CASES = [
       '성긴 구름 — 밀도가 낮다 (1.0 아래)',
       '빛은 북서쪽에서 (방위각 280~320°)',
     ],
-    cloudChoices: ['cirrus', 'lenticular', 'stratocumulus'],
-    start: { cloud: 'lenticular', seed: 5, density: 1.2, bearing: 54 },
+    cloudChoices: null,
+    start: { cloud: 'lenticular', lighting: 'moon', seed: 5, density: 1.2 },
   },
   {
     id: 3,
@@ -60,8 +60,8 @@ const CASES = [
       '밀도는 보통 (1.0 근처)',
       '빛은 북동쪽 (방위각 20~50°)',
     ],
-    cloudChoices: ['supercell', 'cumulonimbus', 'mammatus'],
-    start: { cloud: 'cumulonimbus', seed: 2, density: 1.3, bearing: 200 },
+    cloudChoices: null,
+    start: { cloud: 'cumulonimbus', lighting: 'gold', seed: 2, density: 1.3 },
   },
 ];
 let caseIdx = 0;
@@ -69,11 +69,16 @@ let CASE = CASES[0];
 const PASS_SCORE = 90;
 
 // ---------- 상태 ----------
-const cur = { ...CASE.start };
+const cur = { ...CASE.start, bearing: 56, elevation: 13 };
 let renderer = null;
 let sky = null;
 let targetDataURL = null;
 let inCompare = false;
+let sceneMode = 'target'; // 'target'(의뢰 화면) | 'player'(작업실)
+
+// ---------- 사용자 궤도 시점 (확대/축소, 회전, 이동) ----------
+const view = { dist: 1, yaw: 0, pitchOff: 0, pan: [0, 0, 0] };
+function resetView() { view.dist = 1; view.yaw = 0; view.pitchOff = 0; view.pan = [0, 0, 0]; }
 
 // ---------- 카메라 경로 (studio/path.mjs 이식: Catmull-Rom) ----------
 const TAU = Math.PI * 2;
@@ -168,12 +173,103 @@ function endFlight() {
   hold('flyBack', -1);
 })();
 
-// ---------- 카메라: 구름 종류별 프리셋 프레임 (목표/현재 동일 규칙) ----------
+// ---------- 카메라: 구름 종류별 프리셋 프레임 + 사용자 궤도 ----------
 function camFor(cloudId) {
+  const c = clouds[cloudId];
+  const f = [c.focus[0] + view.pan[0], c.focus[1] + view.pan[1], c.focus[2] + view.pan[2]];
+  return orbit(f, c.distance * view.dist, view.yaw, c.pitch + view.pitchOff, c.fov);
+}
+function camForTarget() { // 목표 사진용 고정 프레임
+  const c = clouds[CASE.target.cloud];
+  return orbit(c.focus, c.distance, 0, c.pitch, c.fov);
+}
+function camFixed(cloudId) { // 비교 모드용 고정 프레임 (목표와 동일 규칙)
   const c = clouds[cloudId];
   return orbit(c.focus, c.distance, 0, c.pitch, c.fov);
 }
 
+// ---------- 궤도 조작 (드래그 회전 · 휠/핀치 확대 · 시프트/두 손가락 이동) ----------
+(function orbitInput() {
+  const pts = new Map();
+  let pinchDist = 0, lastMid = null;
+  const active = () => !flight && !freefly && !inCompare && renderer;
+  function panBy(mdx, mdy) {
+    const c = clouds[sceneMode === 'target' ? CASE.target.cloud : cur.cloud];
+    const scale = c.distance * view.dist * 0.0012;
+    const yaw = view.yaw;
+    view.pan[0] -= Math.cos(yaw) * mdx * scale;
+    view.pan[2] += Math.sin(yaw) * mdx * scale;
+    view.pan[1] += mdy * scale;
+  }
+  addEventListener('pointerdown', (e) => {
+    if (!active() || e.target !== skyCanvas) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      lastMid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+  });
+  addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (!active()) return;
+    if (pts.size === 1) {
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if (e.shiftKey) panBy(dx, dy);
+      else {
+        view.yaw -= dx * 0.005;
+        view.pitchOff = Math.max(-0.9, Math.min(0.9, view.pitchOff - dy * 0.005));
+      }
+    } else if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const nd = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinchDist > 0) view.dist = Math.max(0.25, Math.min(3, view.dist * (pinchDist / nd)));
+      pinchDist = nd;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      if (lastMid) panBy(mid.x - lastMid.x, mid.y - lastMid.y);
+      lastMid = mid;
+    }
+  });
+  const up = (e) => { pts.delete(e.pointerId); if (pts.size < 2) { pinchDist = 0; lastMid = null; } };
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  addEventListener('wheel', (e) => {
+    if (!active() || e.target !== skyCanvas) return;
+    e.preventDefault();
+    view.dist = Math.max(0.25, Math.min(3, view.dist * Math.exp(e.deltaY * 0.001)));
+  }, { passive: false });
+})();
+
+// ---------- 태양 다이얼 (스튜디오 방식: 각도=방위각, 반경=고도) ----------
+function setSun(bearing, elevation) {
+  cur.bearing = Math.round((((bearing % 360) + 360) % 360) * 10) / 10;
+  cur.elevation = Math.round(Math.max(2, Math.min(80, elevation)) * 10) / 10;
+  $('sunVal').textContent = `${Math.round(cur.bearing)}° · 고도 ${Math.round(cur.elevation)}°`;
+  const dial = $('sunDial');
+  const R = dial.clientWidth / 2 - 14 || 60;
+  const r = R * (1 - cur.elevation / 90);
+  const rad = (cur.bearing * Math.PI) / 180;
+  $('sunDot').style.left = `calc(50% + ${Math.sin(rad) * r}px)`;
+  $('sunDot').style.top = `calc(50% + ${-Math.cos(rad) * r}px)`;
+  if (sky) rebuild();
+}
+(function sunInput() {
+  const dial = $('sunDial');
+  let on = false;
+  const apply = (e) => {
+    const r = dial.getBoundingClientRect();
+    const dx = e.clientX - (r.left + r.width / 2);
+    const dy = e.clientY - (r.top + r.height / 2);
+    const bearing = (Math.atan2(dx, -dy) * 180) / Math.PI;
+    const rr = Math.min(1, Math.hypot(dx, dy) / (r.width / 2 - 14));
+    setSun(bearing, 90 * (1 - rr));
+  };
+  dial.addEventListener('pointerdown', (e) => { on = true; dial.setPointerCapture(e.pointerId); apply(e); });
+  dial.addEventListener('pointermove', (e) => { if (on) apply(e); });
+  dial.addEventListener('pointerup', () => { on = false; });
+})();
 // ---------- 캔버스 크기 ----------
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -186,7 +282,13 @@ addEventListener('resize', resize); resize();
 
 // ---------- 현재 조건 → 씬 ----------
 function rebuild() {
-  const next = scene({ cloud: cur.cloud, lighting: 'gold', seed: cur.seed, density: cur.density, bearing: cur.bearing, wind: 0.4 });
+  const opts = sceneMode === 'target'
+    ? { ...CASE.target, wind: 0.4 }
+    : {
+        cloud: cur.cloud, lighting: cur.lighting, seed: cur.seed,
+        density: cur.density, bearing: cur.bearing, elevation: cur.elevation, wind: 0.4,
+      };
+  const next = scene(opts);
   if (sky) Object.assign(sky, next); else sky = next;
 }
 
@@ -198,7 +300,8 @@ function loop(ms) {
   lastT = t;
   if (renderer && sky && !inCompare) {
     try {
-      let cam = camFor(cur.cloud);
+      const liveCloud = sceneMode === 'target' ? CASE.target.cloud : cur.cloud;
+      let cam = camFor(liveCloud);
       if (flight) {
         const ft = t - flight.t0;
         if (ft >= flight.dur) { endFlight(); }
@@ -243,17 +346,21 @@ async function makeRenderer() {
 // ---------- 목표 사진 렌더 ----------
 // 검증된 빠른 경로: 작은 분리 캔버스 + 8프레임 동기 렌더 + 즉시 readPixels.
 // (이 환경에서는 렌더 시퀀스가 길어지면 캡처 전에 GL 컨텍스트가 죽는 결함이 있다)
-let targetOff = null, targetRenderer = null;
-async function renderTarget() {
+let targetOff = null, targetRenderer = null, photoBusy = false;
+async function renderTarget(pass = 0) {
+  if (photoBusy) return;
+  photoBusy = true;
   const dbg = {};
   try {
     if (!targetOff) { targetOff = document.createElement('canvas'); targetOff.width = 960; targetOff.height = 620; }
     if (!targetRenderer) targetRenderer = await createCloudRenderer(targetOff);
     const tr = targetRenderer, off = targetOff;
     const tscene = scene({ ...CASE.target, wind: 0.4 });
-    const cam = camFor(CASE.target.cloud);
+    tscene.pass = pass;
+    const cam = camForTarget();
     for (let i = 0; i < 8; i++) tr.draw(tscene, cam, 10);
     dbg.drawn = 8;
+    dbg.pass = pass;
     const gl = off.getContext('webgl2');
     const W = off.width, Hh = off.height;
     const buf = new Uint8Array(W * Hh * 4);
@@ -276,6 +383,7 @@ async function renderTarget() {
   } catch (e) {
     dbg.error = String(e && e.message || e);
   }
+  photoBusy = false;
   window.__CA.targetDbg = dbg;
 }
 
@@ -290,25 +398,28 @@ function score() {
   const t = CASE.target;
   let pts = 0;
   const hints = [];
-  // 구름 종류 40
-  if (cur.cloud === t.cloud) pts += 40;
+  // 구름 종류 30
+  if (cur.cloud === t.cloud) pts += 30;
   else hints.push(`구름 종류가 다릅니다 — 단서를 다시 보세요`);
-  // 씨앗 25 (정확히)
-  if (cur.seed === t.seed) pts += 25;
+  // 씨앗 20 (정확히)
+  if (cur.seed === t.seed) pts += 20;
   else hints.push(`씨앗이 다릅니다 — ${cur.seed < t.seed ? '더 큰 수' : '더 작은 수'}입니다`);
-  // 밀도 20 (±0.1 만점, ±0.5에서 0)
+  // 조명 25
+  if (cur.lighting === t.lighting) pts += 25;
+  else hints.push(`빛의 색이 다릅니다 — 조명을 바꿔보세요`);
+  // 밀도 15 (±0.1 만점, ±0.5에서 0)
   const dd = Math.abs(cur.density - t.density);
-  if (dd <= 0.1) pts += 20;
+  if (dd <= 0.1) pts += 15;
   else {
-    pts += Math.max(0, 20 * (1 - (dd - 0.1) / 0.4));
+    pts += Math.max(0, 15 * (1 - (dd - 0.1) / 0.4));
     hints.push(`밀도를 ${cur.density < t.density ? '높여' : '낮춰'}보세요`);
   }
-  // 방위각 15 (±5° 만점, ±45°에서 0)
+  // 방위각 10 (±5° 만점, ±45°에서 0)
   let db = Math.abs(cur.bearing - t.bearing);
   db = Math.min(db, 360 - db);
-  if (db <= 5) pts += 15;
+  if (db <= 5) pts += 10;
   else {
-    pts += Math.max(0, 15 * (1 - (db - 5) / 40));
+    pts += Math.max(0, 10 * (1 - (db - 5) / 40));
     const dir = ((t.bearing - cur.bearing + 540) % 360) - 180;
     hints.push(`태양을 ${dir > 0 ? '시계 방향으로' : '반시계 방향으로'} 돌려보세요`);
   }
@@ -319,7 +430,7 @@ function score() {
 function openCompare() {
   inCompare = true;
   // 같은 태스크에서 한 프레임 그리고 즉시 readPixels로 캡처해야 버퍼가 유효하다
-  renderer.draw(sky, camFor(cur.cloud), performance.now() / 1000);
+  renderer.draw(sky, camFixed(cur.cloud), performance.now() / 1000);
   const gl2 = skyCanvas.getContext('webgl2');
   const SW = skyCanvas.width, SH = skyCanvas.height;
   const sbuf = new Uint8Array(SW * SH * 4);
@@ -374,14 +485,16 @@ function loadCase(i) {
   CASE = CASES[i];
   flight = null;
   freefly = null;
+  sceneMode = 'target';
+  resetView();
   Object.assign(cur, CASE.start);
   targetDataURL = null;
   $('caseLabel').textContent = CASE.title;
   $('briefBody').innerHTML = CASE.brief.join('<br>');
   $('clueList').innerHTML = CASE.clues.map((c) => `<li>${c}</li>`).join('');
-  // 구름 종류 선택 버튼 재구성
+  // 구름 종류 선택 버튼 (8종 전부)
   seg.innerHTML = '';
-  for (const id of CASE.cloudChoices) {
+  for (const id of Object.keys(clouds)) {
     const b = document.createElement('button');
     b.textContent = clouds[id].name;
     b.dataset.id = id;
@@ -394,20 +507,41 @@ function loadCase(i) {
     });
     seg.appendChild(b);
   }
+  // 조명 프리셋 버튼 (7종)
+  lightSeg.innerHTML = '';
+  for (const id of Object.keys(lighting)) {
+    const b = document.createElement('button');
+    b.textContent = lighting[id].name;
+    b.dataset.id = id;
+    if (id === cur.lighting) b.classList.add('on');
+    b.addEventListener('click', () => {
+      lightSeg.querySelectorAll('button').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      cur.lighting = id;
+      setSun(lighting[id].bearing, lighting[id].elevation); // 프리셋의 태양 위치를 시작점으로
+    });
+    lightSeg.appendChild(b);
+  }
+  setSun(lighting[cur.lighting].bearing, lighting[cur.lighting].elevation);
   $('seed').value = cur.seed; $('seedVal').textContent = cur.seed;
   $('density').value = cur.density; $('densityVal').textContent = cur.density.toFixed(2);
-  $('bearing').value = cur.bearing; $('bearingVal').textContent = cur.bearing + '°';
-  if (sky) rebuild();
+  // 패스 칩 초기화
+  document.querySelectorAll('#rail .chip').forEach((c2, idx2) => c2.classList.toggle('on', idx2 === 0));
+  if (sky) { sky.pass = 0; rebuild(); }
 }
 
 // ---------- 이벤트 ----------
 $('startBtn').addEventListener('click', async () => {
   show(['case', 'topbar']);
+  sceneMode = 'target';
+  rebuild();
+  if (!renderer) renderer = await makeRenderer();
   if (!targetDataURL) await renderTarget();
 });
 
 $('appraiseBtn').addEventListener('click', async () => {
   show(['panel', 'targetThumb', 'rail', 'topbar']);
+  sceneMode = 'player';
   rebuild();
   if (!renderer) renderer = await makeRenderer();
 });
@@ -421,17 +555,19 @@ document.querySelectorAll('#rail .chip').forEach((chipEl) => {
   chipEl.addEventListener('click', () => {
     document.querySelectorAll('#rail .chip').forEach((c2) => c2.classList.remove('on'));
     chipEl.classList.add('on');
-    if (sky) sky.pass = Number(chipEl.dataset.pass) || 0;
+    const p = Number(chipEl.dataset.pass) || 0;
+    if (sky) sky.pass = p;
+    renderTarget(p); // 목표 사진도 같은 패스로
   });
 });
 
-// 구름 종류 선택 (사건별로 loadCase가 재구성)
+// 구름 종류/조명 선택 (사건별로 loadCase가 재구성)
 const seg = $('cloudSeg');
+const lightSeg = $('lightSeg');
 loadCase(0);
 
 $('seed').addEventListener('input', (e) => { cur.seed = Number(e.target.value); $('seedVal').textContent = cur.seed; rebuild(); });
 $('density').addEventListener('input', (e) => { cur.density = Number(e.target.value); $('densityVal').textContent = cur.density.toFixed(2); rebuild(); });
-$('bearing').addEventListener('input', (e) => { cur.bearing = Number(e.target.value); $('bearingVal').textContent = cur.bearing + '°'; rebuild(); });
 
 $('compareBtn').addEventListener('click', openCompare);
 $('backBtn').addEventListener('click', () => { inCompare = false; show(['panel', 'targetThumb', 'rail', 'topbar']); });
@@ -466,6 +602,8 @@ $('resultBtn').addEventListener('click', async () => {
   if (lastPassed && caseIdx < CASES.length - 1) {
     loadCase(caseIdx + 1);
     show(['case', 'topbar']);
+    sceneMode = 'target';
+    rebuild();
     await renderTarget();
     return;
   }
