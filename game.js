@@ -67,18 +67,35 @@ function loop(ms) {
 
 // ---------- 목표 사진 렌더 (숨긴 캔버스, 누적 후 캡처) ----------
 async function renderTarget() {
-  const off = document.createElement('canvas');
-  off.width = 960; off.height = 620;
-  targetRenderer = await createCloudRenderer(off);
-  const tscene = scene({ ...CASE.target, wind: 0.4 });
-  const cam = camFor(CASE.target.cloud);
-  const photo = $('targetPhoto').getContext('2d');
-  // rAF로 나눠 그리면 이 환경에서 드로잉 버퍼 읽기가 실패한다 — 동기 렌더 후 같은 태스크에서 캡처
-  for (let i = 0; i < 32; i++) targetRenderer.draw(tscene, cam, 10);
-  photo.drawImage(off, 0, 0);
-  targetDataURL = off.toDataURL('image/png');
-  $('thumbImg').src = targetDataURL;
-  $('cmpTarget').src = targetDataURL;
+  const dbg = {};
+  try {
+    const off = document.createElement('canvas');
+    off.width = 960; off.height = 620;
+    targetRenderer = await createCloudRenderer(off);
+    const tscene = scene({ ...CASE.target, wind: 0.4 });
+    const cam = camFor(CASE.target.cloud);
+    const photo = $('targetPhoto').getContext('2d');
+    // rAF로 나눠 그리면 이 환경에서 드로잉 버퍼 읽기가 실패한다 — 동기 렌더 후 같은 태스크에서 캡처
+    for (let i = 0; i < 32; i++) targetRenderer.draw(tscene, cam, 10);
+    dbg.drawn = 32;
+    // 자가 진단: 별도 2D 캔버스로 픽셀 판독
+    const probe = document.createElement('canvas');
+    probe.width = 960; probe.height = 620;
+    const px2 = probe.getContext('2d');
+    px2.drawImage(off, 0, 0);
+    const pd = px2.getImageData(0, 0, 960, 620).data;
+    let nz = 0;
+    for (let i = 0; i < pd.length; i += 4) { if (pd[i + 3] > 0) nz++; }
+    dbg.probeNonZero = nz;
+    photo.drawImage(off, 0, 0);
+    targetDataURL = off.toDataURL('image/png');
+    dbg.urlLen = targetDataURL.length;
+    $('thumbImg').src = targetDataURL;
+    $('cmpTarget').src = targetDataURL;
+  } catch (e) {
+    dbg.error = String(e && e.message || e);
+  }
+  window.__CA.targetDbg = dbg;
 }
 
 // ---------- 화면 전환 ----------
