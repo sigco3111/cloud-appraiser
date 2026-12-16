@@ -175,6 +175,9 @@
   .chip, .seg button { background:#132630; color:var(--txt); }
   .chip.on, .seg button.on { color:#d7ffef; background:#244446; border-color:#a4d7c7; }
   #panel { background:#10212b; top:116px; bottom:auto; padding:12px; max-height:calc(100dvh - 183px); overflow:auto; }
+  @media (min-width:551px) and (min-height:610px) {
+    #panel { overflow:visible; max-height:none; isolation:isolate; }
+  }
   #panel h2 { display:flex; justify-content:space-between; margin:0 0 10px; color:var(--txt); letter-spacing:.04em; }
   #panel h2 small { color:var(--dim); font-weight:400; }
   #instrumentTabs { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; border-bottom:1px solid var(--line); padding-bottom:7px; }
